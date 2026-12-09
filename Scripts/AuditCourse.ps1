@@ -1,10 +1,12 @@
 [CmdletBinding()]
-param([string]$Course = (Join-Path (Split-Path (Split-Path $PSScriptRoot)) 'codexteach'))
+param([string]$Course = (Join-Path (Split-Path $PSScriptRoot) 'Course'))
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path $PSScriptRoot
+$Course = (Resolve-Path -LiteralPath $Course).Path
+$Prefix = [IO.Path]::GetRelativePath($Root, $Course).Replace('\','/')
 $Modules = @(
     'Source/RuneVault/VaultPickup.cpp',
-    '../codexteach/Projects/CppInventory/Inventory.cpp',
+    "$Prefix/Projects/CppInventory/Inventory.cpp",
     'Source/RuneVault/VaultProgress.h',
     'Source/RuneVault/VaultDungeon.cpp',
     'Source/RuneVaultCourseEditor/VaultMemoryLesson.h',
@@ -22,8 +24,10 @@ $Modules = @(
     'Docs/作品演示.md'
 )
 $Special = @{
-    '01.01'='README.md'
-    '01.02'='RuneVault.uproject'
+    '01.01'='Docs/第一课.md'
+    '01.02'="$Prefix/Projects/CodexPickup/CodexPickup.uproject"
+    '04.03'="$Prefix/Projects/CodexPickup/Source/CodexPickup/PickupGameMode.cpp"
+    '10.01'="$Prefix/Projects/CodexPickup/Source/CodexPickup/PickupToken.cpp"
     '03.01'='Source/RuneVaultCourseEditor/VaultMemoryLesson.h'
     '03.03'='Source/RuneVault/VaultPickup.h'
     '03.04'='Source/RuneVault/VaultPickup.h'
@@ -73,8 +77,24 @@ $rows = foreach ($chapter in 1..17) {
         $id = $number + '.' + $lesson.Name.Substring(0,2)
         $path = if ($Special.ContainsKey($id)) {$Special[$id]} else {$Modules[$chapter-1]}
         if (!(Test-Path -LiteralPath (Join-Path $Root $path) -PathType Leaf)) {throw "Missing example $path"}
-        [pscustomobject]@{课节=$id; 教程=$lesson.BaseName.Substring(3); 教程文件=('../codexteach/'+$dir[0].Name+'/'+$lesson.Name); 工程入口=$path; 章节说明=('Docs/教学对照.md 第'+$number+'章')}
+        [pscustomobject]@{课节=$id; 教程=$lesson.BaseName.Substring(3); 教程文件=($Prefix+'/'+$dir[0].Name+'/'+$lesson.Name); 工程入口=$path; 章节说明=('Docs/教学对照.md 第'+$number+'章')}
     }
 }
-$rows | Export-Csv -LiteralPath (Join-Path $Root 'Docs/课程入口.csv') -Encoding UTF8BOM -NoTypeInformation
+if ($rows.Count -ne 74 -or ($rows.课节 | Sort-Object -Unique).Count -ne 74) { throw 'Expected 74 distinct lesson IDs. Update the syllabus when adding or removing lessons.' }
+$csv = $rows | ConvertTo-Csv -NoTypeInformation
+[IO.File]::WriteAllText((Join-Path $Root 'Docs/课程入口.csv'), ($csv -join "`n") + "`n", [Text.UTF8Encoding]::new($true))
+$index = @(
+    '# 课节索引'
+    ''
+    '先按[学习大纲](学习大纲.md)选课。点击课名读原文，右列用于对照概念。章末独立案例可能需要另建工程或资产，实际实现范围见[教学对照](教学对照.md)。'
+    ''
+    '本页与 CSV 由 [AuditCourse.ps1](../Scripts/AuditCourse.ps1) 同步生成。脚本只核对文件路径和编号。'
+    ''
+    '| 编号 | 课文 | 项目对照入口 |'
+    '| --- | --- | --- |'
+    foreach ($row in $rows) {
+        '| {0} | [{1}](../{2}) | [{3}](../{4}) |' -f $row.课节, $row.教程, $row.教程文件, ([IO.Path]::GetFileName($row.工程入口)), $row.工程入口
+    }
+)
+[IO.File]::WriteAllText((Join-Path $Root 'Docs/课节索引.md'), ($index -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
 Write-Output "Verified $($rows.Count) lesson references across 17 topics. This checks paths only."

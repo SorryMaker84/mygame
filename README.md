@@ -2,6 +2,12 @@
 
 用 UE 5.8.3 C++ 完成一个第三人称地牢探索项目。你可以单人闯关，也可以在局域网与最多三名队友合作。找钥匙打开内门，击败守卫和 Boss，升级换装后进入下一层。第二层的守护者被击败后，穿过出口完成本轮。
 
+## 从零开始学 UE C++
+
+已有 C++ 基础，先跟着 [第一课](Docs/第一课.md) 跑通三个球的拾取练习，再按 [学习大纲](Docs/学习大纲.md) 回到地牢。每关都有可以当场验证的结果。学完基础版后，再从 [Gameplay 持续评估与进阶计划](Docs/Gameplay持续评估.md) 选一项独立实现。
+
+[课程库](Course/README.md) 包含 74 节专题和两个独立练习。仓库根目录的 `Course/` 存放教材，编辑器中的 `/Game/Course` 对应主工程的 `Content/Course/` 资产。两个 .uproject 分别构建，学到哪个就打开哪个。
+
 ## 开始游玩
 
 ![符文地牢实机画面](Docs/Screenshots/RuneVault-HUD.png)
@@ -13,7 +19,7 @@ git clone https://github.com/SorryMaker84/mygame.git RuneVault
 cd RuneVault
 ```
 
-编译产物、玩家存档和本地测试日志不随仓库分发。使用 [验证脚本](Scripts/Verify.ps1) 的 `-Package` 参数生成 Development 版，或运行 [Shipping 打包脚本](Scripts/PackageShipping.ps1)。分享打包版时请保留整个 Windows 目录。课程索引与对应的核查脚本引用同级的 codexteach 教程，该教程独立存放，运行游戏无需它。
+编译产物、玩家存档和本地测试日志不随仓库分发。使用 [验证脚本](Scripts/Verify.ps1) 的 `-Package` 参数生成 Development 版，或运行 [Shipping 打包脚本](Scripts/PackageShipping.ps1)。分享打包版时请保留整个 Windows 目录。在仓库根目录运行 `pwsh -File .\Scripts\AuditCourse.ps1` 可重新生成课程索引。
 
 在 Windows 双击 [RuneVault.uproject](RuneVault.uproject)，用 UE 5.8.3 打开。初次打开时接受模块构建提示，然后单击工具栏的 **Play**。地图主体由 C++ 在运行时生成，编辑器里的静态关卡为空是正常的。
 
@@ -30,7 +36,7 @@ cd RuneVault
 | 移动、镜头、缩放 | WASD、鼠标、滚轮 |
 | 跳跃、跑步、切换蹲伏 | Space、左 Shift、V |
 | 主动拾取 | 面向 2.6 米内无遮挡的物品按 G，也可直接走近 |
-| 单人检查点 | F5 保存，F6 换槽，F9 读取。菜单中可用对应按钮 |
+| 单人检查点 | F5 保存，F6 换槽，F9 读取。快捷键在地牢中使用，设置页请点按钮 |
 | 三段轻击、重击 | 鼠标左键连续点按、鼠标右键。两次轻击命中后接重击可挑飞 |
 | 符文弹、闪避、治疗、格挡 | Q、E 或左 Alt、R、F 或左 Ctrl |
 | 背包、角色、地图、设置 | Tab、C、M、Esc。单人设置菜单会暂停游戏 |
@@ -56,7 +62,7 @@ cd RuneVault
 
 额外练习可在开发版控制台执行 `Vault.BulletLab`。本机运行 [独立服务端与双客户端验证](Scripts/VerifyDedicated.ps1) 时加 `-SimulateLag` 可模拟延迟与丢包。[Shipping 打包脚本](Scripts/PackageShipping.ps1) 归档到单独目录，保留 Development 测试包。
 
-- [74 节课的工程入口](Docs/课程入口.csv)和[入口核查脚本](Scripts/AuditCourse.ps1)
+- [74 节课的课文与工程入口](Docs/课节索引.md) · [CSV](Docs/课程入口.csv) · [入口核查脚本](Scripts/AuditCourse.ps1)
 - [作品演示与复盘](Docs/作品演示.md)
 - [CodexTeach 逐章覆盖检查](Docs/教学对照.md)
 - [技术架构与读代码顺序](Docs/架构与调试.md)
