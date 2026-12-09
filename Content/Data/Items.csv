@@ -1,0 +1,6 @@
+Name,Label,Detail,Category,Power,Defense,Heal
+Tonic,"回复药剂","恢复 45 点生命值",Consumable,0,0,45
+BronzeBlade,"青铜剑","攻击力提高 18%",Weapon,0.18,0,0
+GuardCoat,"守卫护甲","受到的伤害减少 20%",Armor,0,0.20,0
+SunBlade,"日铸剑","攻击力提高 34%",Weapon,0.34,0,0
+Relic,"秘库遗物","完成楼层探索的纪念物",Material,0,0,0
