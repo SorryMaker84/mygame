@@ -3,3 +3,5 @@
 *.locres binary
 *.locmeta binary
 *.png binary
+/Docs/课程入口.csv text eol=lf
+/Docs/课节索引.md text eol=lf
