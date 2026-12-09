@@ -1,0 +1,120 @@
+// STAGE 8
+#include "Engine/Engine.h"
+#include "InputCoreTypes.h"
+        // 跨帧状态按值捕获。短命的栈变量不能按引用留给定时器。
+        auto Life=MakeShared<float>(100.f);
+        auto Damage=[Life](float Amount){ *Life=FMath::Clamp(*Life-Amount,0.f,100.f); };
+        if (Test) { Damage(101); OK &= *Life==0; Damage(-100); OK &= *Life==100; }
+        FTimerHandle Heartbeat;
+        GetWorldTimerManager().SetTimer(Heartbeat,FTimerDelegate::CreateWeakLambda(Hero,[PC,Life,Damage]()
+        {
+            if (PC->IsInputKeyDown(EKeys::H)) Damage(5);
+            if (*Life<=0 && PC->IsInputKeyDown(EKeys::R)) Damage(-100);
+            if (GEngine) GEngine->AddOnScreenDebugMessage(81,0.25f,FColor::Yellow,
+                FString::Printf(TEXT("HP %.0f | H: hurt | R: revive"),*Life));
+        }),0.1f,true);
+// STAGE 9
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+        auto* Model=LoadObject<USkeletalMesh>(nullptr,TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
+        auto* Jog=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Jog/MF_Unarmed_Jog_Fwd.MF_Unarmed_Jog_Fwd"));
+        OK &= Model && Jog && Clip && Model->GetSkeleton()==Clip->GetSkeleton();
+        if (Model && Jog && Clip)
+        {
+            Walker->FindComponentByClass<UStaticMeshComponent>()->SetVisibility(false);
+            auto* Mesh=Walker->GetMesh();
+            Mesh->SetSkeletalMesh(Model);
+            Mesh->SetRelativeLocationAndRotation(FVector(0,0,-90),FRotator(0,-90,0));
+            Mesh->PlayAnimation(Clip,true);
+            FTimerHandle Pose;
+            GetWorldTimerManager().SetTimer(Pose,FTimerDelegate::CreateWeakLambda(Walker,[Walker,Mesh,Clip,Jog,Moving=false]() mutable
+            {
+                const bool Now=Walker->GetVelocity().Size2D()>5;
+                if (Moving!=Now) { Moving=Now; Mesh->PlayAnimation(Now?Jog:Clip,true); }
+            }),0.1f,true);
+        }
+// STAGE 10
+        auto* Bot=GetWorld()->SpawnActor<AStaticMeshActor>(Hero->GetActorLocation()+FVector(500,-240,0),FRotator::ZeroRotator);
+        Bot->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
+        Bot->GetStaticMeshComponent()->SetStaticMesh(Door->GetStaticMeshComponent()->GetStaticMesh());
+        Bot->SetActorEnableCollision(false);
+        const float Sight=Guard.Sight;
+        auto Think=[Bot,Hero,Sight,Life,Damage]()
+        {
+            if (!IsValid(Bot) || *Life<=0) return;
+            const FVector Gap=Hero->GetActorLocation()-Bot->GetActorLocation();
+            FCollisionQueryParams Query;
+            Query.AddIgnoredActor(Hero);
+            if (Gap.Size()>Sight || Hero->GetWorld()->LineTraceTestByChannel(Bot->GetActorLocation(),Hero->GetActorLocation(),ECC_Visibility,Query)) return;
+            if (Gap.Size()<110) Damage(2);
+            else Bot->AddActorWorldOffset(Gap.GetSafeNormal2D()*14);
+        };
+        FTimerHandle Brain;
+        GetWorldTimerManager().SetTimer(Brain,FTimerDelegate::CreateWeakLambda(Hero,Think),0.1f,true);
+        if (Test) { Bot->SetActorLocation(Hero->GetActorLocation()+FVector(70,0,0)); Think(); OK &= *Life==98; *Life=100; }
+// STAGE 11
+        // 冷却只在成功命中后提交。这里保留普通 C++ 版本作为迁移对照。
+        auto Pulse=[Hero,Bot,Life,Next=0.0](double Now) mutable
+        {
+            if (!IsValid(Bot) || *Life<=0 || Now<Next || Hero->GetDistanceTo(Bot)>300) return false;
+            Next=Now+1.4;
+            Bot->AddActorWorldOffset((Bot->GetActorLocation()-Hero->GetActorLocation()).GetSafeNormal2D()*180);
+            return true;
+        };
+        if (Test) OK &= Pulse(1.) && !Pulse(1.1);
+        FTimerHandle Input;
+        GetWorldTimerManager().SetTimer(Input,FTimerDelegate::CreateWeakLambda(Hero,[PC,Pulse]() mutable
+        {
+            if (PC->IsInputKeyDown(EKeys::E)) Pulse(PC->GetWorld()->GetTimeSeconds());
+        }),0.05f,true);
+// STAGE 12
+        // 过渡实验把生命镜像到属性集，最终版只留 ASC 一个写入源。
+        FTimerHandle Practice;
+        GetWorldTimerManager().SetTimer(Practice,FTimerDelegate::CreateWeakLambda(Hero,[PC,ASC,Ability,Held=false]() mutable
+        {
+            const bool Pressed=PC->IsInputKeyDown(EKeys::Q);
+            if (Pressed && !Held) ASC->TryActivateAbility(Ability);
+            Held=Pressed;
+            if (GEngine) GEngine->AddOnScreenDebugMessage(82,0.25f,FColor::Green,
+                FString::Printf(TEXT("Q: stamina %.0f"),ASC->GetSet<UVaultAbilityAttributes>()->GetStamina()));
+        }),0.05f,true);
+        FTimerHandle Mirror;
+        GetWorldTimerManager().SetTimer(Mirror,FTimerDelegate::CreateWeakLambda(Hero,[ASC,Life]()
+        {
+            ASC->SetNumericAttributeBase(UVaultAbilityAttributes::GetHealthAttribute(),*Life);
+        }),0.1f,true);
+// STAGE 13
+        if (Item)
+        {
+            auto Drink=[Damage,Life,Heal=Item->Heal,Count=2]() mutable
+            {
+                if (Count<=0 || *Life<=0 || *Life>=100) return false;
+                --Count;
+                Damage(-Heal);
+                return true;
+            };
+            if (Test) { *Life=5; OK &= Drink() && *Life==50 && Drink() && *Life==95 && !Drink(); }
+            FTimerHandle Use;
+            GetWorldTimerManager().SetTimer(Use,FTimerDelegate::CreateWeakLambda(Hero,[PC,Drink,Down=false]() mutable
+            {
+                const bool Pressed=PC->IsInputKeyDown(EKeys::One);
+                if (Pressed && !Down) Drink();
+                Down=Pressed;
+            }),0.05f,true);
+        }
+// STAGE 14
+        auto* Store=GetGameInstance()->GetSubsystem<UVaultSaveSubsystem>();
+        FTimerHandle Disk;
+        GetWorldTimerManager().SetTimer(Disk,FTimerDelegate::CreateWeakLambda(Hero,[Store,PC,Life,SaveDown=false,ReadDown=false]() mutable
+        {
+            const bool Write=PC->IsInputKeyDown(EKeys::F5), Read=PC->IsInputKeyDown(EKeys::F9);
+            if (Write && !SaveDown && *Life>0)
+            {
+                auto* Snapshot=NewObject<UVaultSaveGame>(Store);
+                Snapshot->Health=*Life;
+                Store->Write(Snapshot,false);
+            }
+            if (Read && !ReadDown) if (const auto* Snapshot=Store->Read()) *Life=Snapshot->Health;
+            SaveDown=Write;
+            ReadDown=Read;
+        }),0.05f,true);

@@ -716,7 +716,7 @@ UMyJumpAbility::UMyJumpAbility()
     // 适合：移动技能（需要低延迟手感）
     NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::LocalPredicted;
 
-    // 只有LocalPredicted才需要配置这个
+    // 谁可发起请求由安全策略决定，执行位置另由 NetExecutionPolicy 决定。
     NetSecurityPolicy = EGameplayAbilityNetSecurityPolicy::ClientOrServer;
 }
 ```

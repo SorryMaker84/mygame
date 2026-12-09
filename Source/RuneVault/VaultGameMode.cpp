@@ -126,6 +126,10 @@ void AVaultGameMode::StartFloor(int32 Floor, int32 TeamScore, bool bRestoreExist
     Status.Floor = FMath::Clamp(Floor, 1, FloorCount);
     Status.TeamScore = TeamScore;
     if (!RunSeed) RunSeed = FMath::RandRange(1, MAX_int32 - 10);
+    // Old pawns must not consume newly spawned items during a rebuild.
+    for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+        if (auto* PC = It->Get())
+            if (APawn* Old = PC->GetPawn()) Old->SetActorEnableCollision(false);
     Dungeon->BuildFloor(Status.Floor, RunSeed);
     Status.EnemiesRemaining = Dungeon->GetLiveEnemies().Num();
 
@@ -158,6 +162,7 @@ void AVaultGameMode::PositionPlayer(AController& Controller, int32 Index, bool b
         const FTransform Start = Dungeon->GetPlayerStartTransform(Index);
         Pawn->GetCharacterMovement()->StopMovementImmediately();
         Pawn->SetActorLocationAndRotation(Start.GetLocation(), Start.Rotator(), false, nullptr, ETeleportType::TeleportPhysics);
+        Pawn->SetActorEnableCollision(true);
 
     }
     else
@@ -373,6 +378,7 @@ bool AVaultGameMode::SaveCheckpoint(AVaultPlayerController& Requester, bool bAut
     Save->RunSeed = RunSeed;
     Save->Floor = Status.Floor;
     Save->Score = Status.TeamScore;
+    Save->bHasKey = Status.bHasKey;
     Save->bCompleted = Status.bWon;
     Save->Player = Player->GetProgress();
     Save->Health = Pawn->GetCombat()->GetHealth();
@@ -403,6 +409,14 @@ bool AVaultGameMode::LoadCheckpoint(AVaultPlayerController& Requester)
         UVaultCombatComponent* Combat = Pawn->GetCombat();
         Combat->RestoreVitals(FMath::Clamp(Save->Health, 1.f, Combat->GetMaxHealth()),
             FMath::Clamp(Save->Mana, 0.f, Combat->GetMaxMana()), FMath::Clamp(Save->Stamina, 0.f, Combat->GetMaxStamina()));
+    }
+    if (Save->bHasKey || Save->bCompleted)
+    {
+        for (AVaultPickup* Item : Dungeon->GetPickups())
+            if (Item->GetKind() == EVaultPickupKind::RuneKey) Item->Destroy();
+        Status.bHasKey = true;
+        Dungeon->SetKeyGateUnlocked(true);
+        PublishStatus();
     }
     if (Save->bCompleted)
     {

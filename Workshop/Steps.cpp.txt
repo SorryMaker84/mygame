@@ -1,0 +1,104 @@
+// STAGE 1
+        OK &= PC->GetPawn()->GetController() == PC; // 确认控制权。
+// STAGE 2
+#include "RotatingCube.h"
+        auto* Cube = GetWorld()->SpawnActor<ARotatingCube>(Hero->GetActorLocation()+FVector(600,200,0), FRotator::ZeroRotator);
+        OK &= Cube && Cube->IsActorTickEnabled();
+        if (Test && Cube) { const double Start=Cube->GetActorRotation().Yaw; Cube->Tick(0.5f); const double Delta=FMath::FindDeltaAngleDegrees(Start,Cube->GetActorRotation().Yaw); UE_LOG(LogTemp,Display,TEXT("Cube tick=%d delta=%.2f"),Cube->IsActorTickEnabled(),Delta); OK &= FMath::IsNearlyEqual(Delta,45.,0.1); }
+// STAGE 3
+#include "GameFramework/DefaultPawn.h"
+        OK &= Hero->IsA(DefaultPawnClass);
+// STAGE 4
+#include "PickupCharacter.h"
+#include "Camera/CameraComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+        auto* Walker = CastChecked<APickupCharacter>(Hero);
+        OK &= Walker->FindComponentByClass<UCameraComponent>() && Walker->GetCharacterMovement()->MaxWalkSpeed == 420.f;
+// STAGE 5
+#include "PickupToken.h"
+#include "EngineUtils.h"
+        OK &= GetGoal()==3 && GetScore()==0;
+        if (Test)
+        {
+            TArray<APickupToken*> Balls;
+            for (TActorIterator<APickupToken> It(GetWorld());It;++It) Balls.Add(*It);
+            for (auto* Ball : Balls) { Hero->SetActorLocation(Ball->GetActorLocation()); Collect(*Ball); }
+            OK &= GetScore()==3;
+        }
+// STAGE 6
+#include "PickupHUD.h"
+        OK &= PC->GetHUD<APickupHUD>() != nullptr;
+// STAGE 7
+#include "VaultGameState.h"
+#include "Engine/StaticMeshActor.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+        auto* State = GetGameState<AVaultGameState>();
+        auto* Door = GetWorld()->SpawnActor<AStaticMeshActor>(FVector(900,0,150),FRotator::ZeroRotator);
+        Door->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
+        Door->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube")));
+        Door->SetActorScale3D(FVector(0.3,4,3));
+        auto Refresh = [this, Door, State]()
+        {
+            FVaultRunStatus Run;
+            Run.TeamScore = GetScore();
+            Run.bHasKey = GetScore()==GetGoal();
+            State->SetRunStatus(Run);
+            Door->SetActorEnableCollision(!Run.bHasKey);
+            Door->SetActorHiddenInGame(Run.bHasKey);
+        };
+        Refresh();
+        FTimerHandle Poll;
+        GetWorldTimerManager().SetTimer(Poll, FTimerDelegate::CreateWeakLambda(this,Refresh),0.2f,true);
+        OK &= State->HasKey()==Test && Door->GetActorEnableCollision()!=Test;
+// STAGE 8
+        float Health=100.f;
+        auto Hurt=[&Health](float Loss){Health=FMath::Clamp(Health-FMath::Max(0.f,Loss),0.f,100.f);};
+        Hurt(120.f);
+        OK &= Health==0.f;
+        Health=100.f; // 新生命只重置短期资源。
+// STAGE 9
+#include "Animation/AnimSequence.h"
+        auto* Clip=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/Mannequins/Anims/Unarmed/MM_Idle.MM_Idle"));
+        OK &= Clip && Clip->GetSkeleton() && Clip->GetPlayLength()>0.f;
+// STAGE 10
+#include "VaultEncounter.h"
+        FVaultMonsterRow Guard;
+        auto CanSee=[&Guard](double Distance,bool Blocked){return Distance<Guard.Sight && !Blocked;};
+        OK &= CanSee(300,false) && !CanSee(300,true) && !CanSee(900,false);
+// STAGE 11
+        double Ready=0;
+        auto CastSkill=[&](double Now){if(Now<Ready || Health<=0)return false; Ready=Now+1.4; Hurt(12);return true;};
+        OK &= CastSkill(1) && !CastSkill(1.1) && CastSkill(3) && Health==76.f;
+// STAGE 12
+#include "VaultAbilityAttributes.h"
+#include "LessonAbility.h"
+        auto* ASC=NewObject<UAbilitySystemComponent>(Hero);
+        ASC->RegisterComponent();
+        ASC->InitAbilityActorInfo(Hero,Hero);
+        ASC->AddSet<UVaultAbilityAttributes>();
+        ASC->ApplyModToAttribute(UVaultAbilityAttributes::GetHealthAttribute(),EGameplayModOp::Additive,-24.f);
+        OK &= ASC->GetSet<UVaultAbilityAttributes>()->GetHealth()==Health;
+        const auto Ability=ASC->GiveAbility(FGameplayAbilitySpec(ULessonAbility::StaticClass(),1));
+        if (Test)
+        {
+            for(int32 I=0;I<5;++I) OK &= ASC->TryActivateAbility(Ability);
+            OK &= !ASC->TryActivateAbility(Ability) && ASC->GetSet<UVaultAbilityAttributes>()->GetStamina()==0.f;
+        }
+// STAGE 13
+#include "VaultProgress.h"
+#include "Engine/GameInstance.h"
+        auto* Item=GetGameInstance()->GetSubsystem<UVaultCatalog>()->FindItem(TEXT("Tonic"));
+        OK &= Item && Item->Heal==45.f;
+// STAGE 14
+#include "VaultSaveSubsystem.h"
+        if(Test)
+        {
+            auto* Saves=GetGameInstance()->GetSubsystem<UVaultSaveSubsystem>();
+            auto* Data=NewObject<UVaultSaveGame>(GetGameInstance());
+            Data->bHasKey=State->HasKey();
+            Data->Score=State->GetTeamScore();
+            OK &= Saves->Write(Data,false);
+            auto* Restored=Saves->Read();
+            OK &= Restored && Restored->bHasKey && Restored->Score==3;
+        }

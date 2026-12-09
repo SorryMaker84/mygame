@@ -41,56 +41,11 @@
 ### 三种放置方案对比
 
 ```
-╔══════════════════════════════════════════════════════════════════╗
-║                ASC 放置位置对比                                   ║
-╠════════┬─────────────────────┬─────────────────────┬─────────────╣
-║        │ PlayerState方案     │ Character方案       │ PlayerController方案║
-╠════════╬═════════════════════╬═════════════════════╬═════════════╣
-║ 适用   │ 玩家角色            │ AI敌人              │ ❌ 不推荐     ║
-║ 对象   │                     │ （简单情况）         │              ║
-╠════════╬═════════════════════╬═════════════════════╬═════════════╣
-║ 跨关卡 │ ✅ 自动持久          │ ❌ 换关卡就消失     │ ✅ 持久      ║
-║ 持久   │ (PlayerState存在)   │ (Character被销毁)   │              ║
-╠════════╬═════════════════════╬═════════════════════╬═════════════╣
-║ 网络   │ ✅ 完美             │ ⚠️ 需额外处理       │ ❌ 问题多    ║
-║ 同步   │ (PlayerState同步)   │                      │              ║
-╠════════╬═════════════════════╬═════════════════════╬═════════════╣
-║ 简单性 │ ⚠️ 需通过接口访问    │ ✅ 直接访问         │ ❌            ║
-╠════════╬═════════════════════╬═════════════════════╬═════════════╣
-║ 官方   │ ✅ 推荐（玩家）     │ ✅ 推荐（AI）       │ ❌ 不推荐     ║
-║ 推荐   │                     │                     │              ║
-╚════════╩═════════════════════╩═════════════════════╩═════════════╝
-```
-
-### 方案A：放在PlayerState（官方推荐，玩家角色用）
-
-```
-为什么推荐PlayerState？
-
-理由1：生命周期正确
-  ┌──────────────────────────────────────────────────┐
-  │  PlayerState在玩家进入游戏时创建，离开时销毁       │
-  │  关卡切换时PlayerState保留（Character被销毁重建）  │
-  │                                                    │
-  │  假设玩家在"村子"关卡学会了"火球术"                 │
-  │  进入"地下城"关卡后，火球术还在吗？                  │
-  │                                                    │
-  │  ┌─────────────┐    ┌─────────────┐               │
-  │  │ PlayerState │───▶│ ✅ 还在！   │               │
-  │  │ (持久的)     │    │ 火球术保留   │               │
-  │  └─────────────┘    └─────────────┘               │
-  │                                                    │
-  │  ┌─────────────┐    ┌─────────────┐               │
-  │  │ Character   │───▶│ ❌ 没了！   │               │
-  │  │ (被销毁的)   │    │ 火球术丢失   │               │
-  │  └─────────────┘    └─────────────┘               │
-  └──────────────────────────────────────────────────┘
-
-理由2：网络同步完美
-  PlayerState本身就是为网络同步设计的，ASC放在上面天然获得：
-  • 属性自动同步
-  • 客户端和服务器一致的状态
-  • 旁观者也能正确看到
+同一世界换 Pawn → PlayerState 可以继续存在 → 重新绑定 Avatar。
+无缝切图 → 检查对象保留和 CopyProperties。普通切图、断线或重启 → 显式恢复进度。
+Pawn 持有 ASC → 换身体重建技能与短期效果，适合本项目。
+PlayerState 持有 ASC → 需要维护 Owner、Avatar 和重生时的授予去重。
+两种方式都要配置组件复制、属性注册、接收通知和可见范围，旁观者不能假定看到私人数据。
 
 理由3：分离关注点
   PlayerState = 玩家的"数据"（属性、技能、等级）
@@ -108,7 +63,7 @@ class MYGAME_API AMyPlayerState : public APlayerState
 public:
     AMyPlayerState();
 
-    // ASC放在这里 —— 随PlayerState跨关卡持久
+    // ASC放在这里 —— 同一 PlayerState 可跨 Pawn 重生，换图另做迁移
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "GAS")
     class UAbilitySystemComponent* AbilitySystemComponent;
 
@@ -259,7 +214,7 @@ public:
     {
         // 从ASC上查找指定类型的AttributeSet
         return AbilitySystemComponent ?
-            const_cast<T*>(AbilitySystemComponent->GetAttributeSet<T>()) : nullptr;
+            const_cast<T*>(AbilitySystemComponent->GetSet<T>()) : nullptr;
     }
 
 protected:
@@ -322,6 +277,8 @@ void AMyPlayerState::BeginPlay()
         return;
     }
 
+    AbilitySystemComponent->InitAbilityActorInfo(this, GetPawn());  // 两端绑定当前角色。
+    if (!HasAuthority()) return;  // 动态属性集、初始效果和授予由服务端负责。
     // 创建并注册属性集
     if (IsValid(AbilitySystemComponent))
     {
@@ -383,7 +340,7 @@ AbilitySystemComponent->SetReplicationMode(
 │  │     (逻辑持有者)     │        │     (物理代表)       │         │
 │  ├─────────────────────┤        ├─────────────────────┤         │
 │  │ PlayerState         │        │ Character (Pawn)     │         │
-│  │ (跨关卡持久)        │        │ (当关卡存在)         │         │
+│  │ (可跨重生)          │        │ (当关卡存在)         │         │
 │  └────────┬────────────┘        └────────┬────────────┘         │
 │           │                              │                       │
 │           └──────────┬───────────────────┘                       │
@@ -679,7 +636,7 @@ float GetHealth(UAbilitySystemComponent* ASC)
 // 方式2：通过AttributeSet直接获取（需要先获取AttributeSet）
 float GetHealthDirect(UAbilitySystemComponent* ASC)
 {
-    const UMyAttributeSet* AttributeSet = ASC->GetAttributeSet<UMyAttributeSet>();
+    const UMyAttributeSet* AttributeSet = ASC->GetSet<UMyAttributeSet>();
     if (AttributeSet)
     {
         return AttributeSet->GetHealth();  // 使用AttributeSet中的访问器
@@ -794,7 +751,7 @@ public:
             // 从ASC中查找
             return AbilitySystemComponent ?
                 const_cast<UMyAttributeSet*>(
-                    AbilitySystemComponent->GetAttributeSet<UMyAttributeSet>()
+                    AbilitySystemComponent->GetSet<UMyAttributeSet>()
                 ) : nullptr;
         }
         return AttributeSet;
@@ -860,6 +817,8 @@ void AMyPlayerState::BeginPlay()
         return;
     }
 
+    AbilitySystemComponent->InitAbilityActorInfo(this, GetPawn());  // 两端绑定当前角色。
+    if (!HasAuthority()) return;  // 动态属性集、初始效果和授予由服务端负责。
     // 创建属性集并注册到ASC
     AttributeSet = NewObject<UMyAttributeSet>(this);
     AbilitySystemComponent->AddAttributeSetSubobject(AttributeSet);

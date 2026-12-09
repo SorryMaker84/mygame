@@ -215,6 +215,8 @@ bool AMyCharacter::ServerFireAtTarget_Validate(
 // Unreliable Server RPC 实现
 /// ============================================
 
+// ❌ 此段仅说明不可靠 RPC。单包距离限制不能验证时间、碰撞和路径。
+// ✅ 实际角色沿 CharacterMovement 的保存移动和服务端校正路径处理，见 VaultMovementComponent.cpp。
 void AMyCharacter::ServerMoveToLocation_Implementation(
     FVector NewLocation,
     FRotator NewRotation
@@ -237,9 +239,9 @@ void AMyCharacter::ServerMoveToLocation_Implementation(
         return;
     }
 
-    // 验证通过，更新服务器上的位置
-    SetActorLocation(NewLocation);
-    SetActorRotation(NewRotation);
+    // 此处只演示拒绝明显异常的样本
+    // 不采信客户端提交的绝对位置。
+    // 旋转同样须按具体控制规则处理。
     // 注意：位置变化通过属性同步自动通知其他客户端
 }
 

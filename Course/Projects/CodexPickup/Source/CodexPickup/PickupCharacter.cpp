@@ -13,6 +13,7 @@
 #include "InputMappingContext.h"  // 定义按键至动作的映射。
 #include "InputModifiers.h"  // 把后退和左移的输入反向。
 #include "InputActionValue.h"  // 读取输入值。
+#include "Engine/StaticMesh.h"
 #include "UObject/ConstructorHelpers.h"  // 加载引擎自带模型。
 
 APickupCharacter::APickupCharacter()

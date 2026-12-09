@@ -4,6 +4,7 @@
 #include "Engine/World.h"  // 从世界查询 GameMode。
 #include "PickupCharacter.h"  // 区分玩家和其他对象。
 #include "PickupGameMode.h"  // 把计分交给关卡规则。
+#include "Engine/StaticMesh.h"
 #include "UObject/ConstructorHelpers.h"  // 读取基础球体资产。
 
 APickupToken::APickupToken()

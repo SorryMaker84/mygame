@@ -125,6 +125,9 @@ public:
     UPROPERTY(SaveGame)
     bool bCompleted = false;
 
+    UPROPERTY()
+    bool bHasKey = false;
+
     UPROPERTY(SaveGame)
     FVaultProgress Player;
 

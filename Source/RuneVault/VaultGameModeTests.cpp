@@ -285,9 +285,23 @@ void AVaultGameMode::RunSmokeTest(bool bPassed)
         TEXT("entrance professions can be changed and invalid roles rejected"));
     Report(bPassed, VaultCombatTests::RunImmediate(*Pawn->GetCombat()), TEXT("GAS attributes, abilities, cost, cooldown, guard and hit"));
     Report(bPassed, TouchPickup(*Dungeon, *Pawn, EVaultPickupKind::Gold) && Player->GetGold() > 0, TEXT("physics overlap gives gold"));
+    const int32 KeyScore = Status.TeamScore;
+    const int32 KeyGold = Player->GetGold();
     Report(bPassed, TouchPickup(*Dungeon, *Pawn, EVaultPickupKind::RuneKey) && Status.bHasKey && Dungeon->IsKeyGateUnlocked() &&
         !Status.bExitOpen, TEXT("key opens the inner gate while keeping exit locked"));
 
+    OnPickup(Pawn, EVaultPickupKind::RuneKey, 1);
+    Report(bPassed, Status.TeamScore == KeyScore + 25 && Player->GetGold() == KeyGold, TEXT("key awards team exactly once"));
+    for (int32 Trial = 0; Trial < 2; ++Trial)
+    {
+        if (Trial) Pawn->SetActorLocation(Dungeon->GetPlayerStartTransform().GetLocation());
+        const bool bLoaded = SaveCheckpoint(*PC) && LoadCheckpoint(*PC);
+        Pawn = PC->GetPawn<AVaultCharacter>();
+        if (!Pawn) { CompleteVaultSmoke(false); return; }
+        Report(bPassed, bLoaded && Status.bHasKey && Dungeon->IsKeyGateUnlocked() &&
+            Status.TeamScore == KeyScore + 25 && !TouchPickup(*Dungeon, *Pawn, EVaultPickupKind::RuneKey),
+            TEXT("loaded key stays unlocked without respawn or duplicate score"));
+    }
     for (AVaultEnemy* Enemy : Dungeon->GetLiveEnemies())
     {
         if (Enemy->IsBoss())
